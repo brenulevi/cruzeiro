@@ -16,19 +16,4 @@ async function verifyToken(req, res, next) {
     }
 }
 
-async function verifyOwner(req, res, next) {
-    const { id } = req.user;
-
-    try {
-        const result = await database.query("SELECT is_owner FROM users WHERE id = $1", [id]);
-        if (result.rows.length === 0 || !result.rows[0].is_owner) {
-            return res.status(403).json({ error: "Access denied. Owner privileges required." });
-        }
-    } catch (error) {
-        return res.status(500).json({ error: "Internal server error." });
-    }
-
-    next();
-}
-
-module.exports = { verifyToken, verifyOwner };
+module.exports = { verifyToken };

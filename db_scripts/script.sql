@@ -7,7 +7,6 @@ create table users (
     username varchar(50) unique not null,
     password varchar(255) not null,
     email varchar(100) unique not null,
-    is_owner boolean default false,
     created_at timestamp default current_timestamp
 );
 
@@ -18,8 +17,10 @@ create table game_categories (
 
 create table games (
     id serial primary key,
-    title varchar(100) not null,
+    title varchar(100) unique not null,
     description text,
+    status integer not null,
+    developer varchar(50) references users(username) not null,
     release_date date
 );
 

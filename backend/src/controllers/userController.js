@@ -4,12 +4,6 @@ const jwt = require("jsonwebtoken");
 
 async function createUser(req, res) {
     const { username, email, password } = req.body;
-
-    if (!username || !email || !password) {
-        return res.status(400).json({ error: "All fields are required" });
-    }
-
-    const hashedPassword = bcrypt.hashSync(password, 10);
     
     try {
         const existingUser = await database.query(
@@ -20,6 +14,8 @@ async function createUser(req, res) {
         if (existingUser.rows.length > 0) {
             return res.status(409).json({ error: "Email already in use" });
         }
+
+        const hashedPassword = bcrypt.hashSync(password, 10);
 
         const result = await database.query(
             "INSERT INTO users (username, email, password) VALUES ($1, $2, $3) RETURNING id, username, email",
@@ -34,14 +30,10 @@ async function createUser(req, res) {
 
 async function loginUser(req, res) {
     const { email, password } = req.body;
-    
-    if (!email || !password) {
-        return res.status(400).json({ error: "Email and password are required" });
-    }
 
     try {
         const result = await database.query(
-            "SELECT * FROM users WHERE email = $1",
+            "SELECT id, username, password FROM users WHERE email = $1",
             [email]
         );
         
@@ -56,7 +48,7 @@ async function loginUser(req, res) {
             return res.status(401).json({ error: "Invalid email or password" });
         }
 
-        const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: "1h" });
+        const token = jwt.sign({ id: user.id, username: user.username }, process.env.JWT_SECRET, { expiresIn: "1h" });
 
         res.cookie("token", token, { httpOnly: true });
         res.status(200).json({ message: "Login successful" });
