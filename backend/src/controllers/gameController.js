@@ -1,4 +1,5 @@
 const database = require("../database");
+const utils = require("../utils");
 
 async function createGame(req, res) {
     const { title, description, status, release_date, categories } = req.body;
@@ -13,13 +14,26 @@ async function createGame(req, res) {
             return res.status(409).json({ error: "Game title already exists" });
         }
 
+        let gameId = -1;
+        let isUnique = false;
+        while (!isUnique) {
+            gameId = utils.generateId();
+            const idCheck = await database.query(
+                "SELECT * FROM games WHERE id = $1",
+                [gameId]
+            );
+            if (idCheck.rows.length === 0) {
+                isUnique = true;
+            }
+        }
+
         const gameCreated = await database.query(
-            "INSERT INTO games (title, description, status, developer, release_date) VALUES ($1, $2, $3, $4, $5) RETURNING *",
-            [title, description, status, req.user.username, release_date]
+            "INSERT INTO games (id, title, description, status, developer, release_date) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
+            [gameId, title, description, status, req.user.username, release_date]
         );
 
         categories.forEach(async (category) => {
-            const categoryResult = await database.query(
+            await database.query(
                 "INSERT INTO game_category_mapping (game_id, category_id) VALUES ($1, $2) RETURNING *",
                 [gameCreated.rows[0].id, category]
             );
@@ -43,6 +57,19 @@ async function getAllGames(req, res) {
              ORDER BY g.id
             `
         );
+
+        const categoriesResult = await database.query(
+            `SELECT c.id, c.name, gcm.game_id 
+                FROM game_categories c JOIN game_category_mapping gcm
+                ON c.id = gcm.category_id
+                ORDER BY c.id
+                `
+        );
+
+        result.rows.forEach(game => {
+            game.categories = categoriesResult.rows.filter(category => category.game_id === game.id);
+        });
+
         res.status(200).json(result.rows);
     } catch (error) {
         console.error("Error fetching games:", error);
@@ -63,7 +90,7 @@ async function getGameById(req, res) {
             `,
             [id]
         );
-        
+
         if (gameFetch.rows.length === 0) {
             return res.status(404).json({ error: "Game not found" });
         }
@@ -73,6 +100,7 @@ async function getGameById(req, res) {
              FROM game_categories c JOIN game_category_mapping gcm
              ON c.id = gcm.category_id
              WHERE gcm.game_id = $1
+             ORDER BY c.id
             `,
             [id]
         );

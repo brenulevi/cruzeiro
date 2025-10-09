@@ -3,7 +3,7 @@ create database cruzeiro owner cruzeiro_admin;
 \c cruzeiro cruzeiro_admin
 
 create table users (
-    id serial primary key,
+    id integer primary key not null,
     username varchar(50) unique not null,
     password varchar(255) not null,
     email varchar(100) unique not null,
@@ -16,7 +16,7 @@ create table game_categories (
 );
 
 create table games (
-    id serial primary key,
+    id integer primary key not null,
     title varchar(100) unique not null,
     description text,
     status integer not null,

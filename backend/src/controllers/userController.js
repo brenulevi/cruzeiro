@@ -1,6 +1,8 @@
-const database = require("../database");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
+
+const database = require("../database");
+const utils = require("../utils");
 
 async function createUser(req, res) {
     const { username, email, password } = req.body;
@@ -17,9 +19,22 @@ async function createUser(req, res) {
 
         const hashedPassword = bcrypt.hashSync(password, 10);
 
+        let userId = -1;
+        let isUnique = false;
+        while (!isUnique) {
+            userId = utils.generateId();
+            const idCheck = await database.query(
+                "SELECT * FROM users WHERE id = $1",
+                [userId]
+            );
+            if (idCheck.rows.length === 0) {
+                isUnique = true;
+            }
+        }
+
         const result = await database.query(
-            "INSERT INTO users (username, email, password) VALUES ($1, $2, $3) RETURNING id, username, email",
-            [username, email, hashedPassword]
+            "INSERT INTO users (id, username, email, password) VALUES ($1, $2, $3, $4) RETURNING id, username, email",
+            [userId, username, email, hashedPassword]
         );
         res.status(201).json(result.rows[0]);
     } catch (error) {
