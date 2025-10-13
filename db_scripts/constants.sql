@@ -1,4 +1,4 @@
-insert into game_categories (name) values
+insert into genres (name) values
 ('Action'),
 ('Adventure'),
 ('RPG'),
@@ -8,4 +8,42 @@ insert into game_categories (name) values
 ('Puzzle'),
 ('Horror'),
 ('MMO'),
-('Indie');
+('Indie'),
+('Multiplayer'),
+('Singleplayer'),
+('Casual'),
+('Educational'),
+('Racing'),
+('Fighting'),
+('Shooter'),
+('Platformer'),
+('Survival'),
+('Stealth'),
+('VR'),
+('AR'),
+('Open World'),
+('Sandbox'),
+('Story Rich'),
+('Pixel Art'),
+('Retro'),
+('Fantasy'),
+('Sci-Fi'),
+('Historical'),
+('Mystery'),
+('Thriller'),
+('Comedy'),
+('Family Friendly'),
+('Music'),
+('Party'),
+('Board Game'),
+('Card Game'),
+('Turn-Based')
+;
+
+insert into platforms (name) values
+('PC'),
+('PlayStation 5'),
+('Xbox Series X'),
+('Nintendo Switch'),
+('Mobile')
+;

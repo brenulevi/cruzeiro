@@ -1,8 +1,10 @@
 const database = require("../database");
 const utils = require("../utils");
 
+const path = require("path");
+
 async function createGame(req, res) {
-    const { title, description, status, release_date, categories } = req.body;
+    const { title, description, status, release_date, genres, platforms } = req.body;
 
     try {
         const existingGame = await database.query(
@@ -29,13 +31,20 @@ async function createGame(req, res) {
 
         const gameCreated = await database.query(
             "INSERT INTO games (id, title, description, status, developer, release_date) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
-            [gameId, title, description, status, req.user.username, release_date]
+            [gameId, title, description ? description : null, status, req.user.username, release_date]
         );
 
-        categories.forEach(async (category) => {
+        genres.forEach(async (genre) => {
             await database.query(
-                "INSERT INTO game_category_mapping (game_id, category_id) VALUES ($1, $2) RETURNING *",
-                [gameCreated.rows[0].id, category]
+                "INSERT INTO game_genre (game_id, genre_id) VALUES ($1, $2) RETURNING *",
+                [gameId, genre]
+            );
+        });
+
+        platforms.forEach(async (platform) => {
+            await database.query(
+                "INSERT INTO game_platform (game_id, platform_id) VALUES ($1, $2) RETURNING *",
+                [gameId, platform]
             );
         });
 
@@ -51,23 +60,36 @@ async function getAllGames(req, res) {
     try {
         const result = await database.query(
             `SELECT
-                g.id, g.title, g.description, g.status, g.release_date, u.username AS developer
+                g.id, g.title, g.description, g.status, g.release_date, u.username AS developer, logo_url
              FROM games g JOIN users u 
              ON g.developer = u.username
              ORDER BY g.id
             `
         );
 
-        const categoriesResult = await database.query(
-            `SELECT c.id, c.name, gcm.game_id 
-                FROM game_categories c JOIN game_category_mapping gcm
-                ON c.id = gcm.category_id
-                ORDER BY c.id
+        const genreResult = await database.query(
+            `SELECT g.id, g.name, gg.game_id
+                FROM genres g JOIN game_genre gg
+                ON g.id = gg.genre_id
+                ORDER BY g.id
+                `
+        );
+
+        const platformResult = await database.query(
+            `SELECT p.id, p.name, gp.game_id
+                FROM platforms p JOIN game_platform gp
+                ON p.id = gp.platform_id
+                ORDER BY p.id
                 `
         );
 
         result.rows.forEach(game => {
-            game.categories = categoriesResult.rows.filter(category => category.game_id === game.id);
+            game.genres = genreResult.rows.filter(genre => genre.game_id === game.id);
+            game.platforms = platformResult.rows.filter(platform => platform.game_id === game.id);
+
+            // Remove game_id from genres and platforms
+            game.genres.forEach(genre => delete genre.game_id);
+            game.platforms.forEach(platform => delete platform.game_id);
         });
 
         res.status(200).json(result.rows);
@@ -83,7 +105,7 @@ async function getGameById(req, res) {
     try {
         const gameFetch = await database.query(
             `SELECT
-                g.id, g.title, g.description, g.status, g.release_date, u.username AS developer
+                g.id, g.title, g.description, g.status, g.release_date, u.username AS developer, logo_url
              FROM games g JOIN users u 
              ON g.developer = u.username
              WHERE g.id = $1
@@ -95,16 +117,27 @@ async function getGameById(req, res) {
             return res.status(404).json({ error: "Game not found" });
         }
 
-        const categoriesFetch = await database.query(
+        const genresFetch = await database.query(
             `SELECT c.id, c.name 
-             FROM game_categories c JOIN game_category_mapping gcm
-             ON c.id = gcm.category_id
-             WHERE gcm.game_id = $1
+             FROM game_genre c JOIN game_genre gg
+             ON c.id = gg.genre_id
+             WHERE gg.game_id = $1
              ORDER BY c.id
             `,
             [id]
         );
-        gameFetch.rows[0].categories = categoriesFetch.rows;
+        gameFetch.rows[0].genres = genresFetch.rows;
+
+        const platformsFetch = await database.query(
+            `SELECT p.id, p.name
+                FROM game_platform p JOIN game_platform gp
+                ON p.id = gp.platform_id
+                WHERE gp.game_id = $1
+                ORDER BY p.id
+            `,
+            [id]
+        );
+        gameFetch.rows[0].platforms = platformsFetch.rows;
 
         res.status(200).json(gameFetch.rows[0]);
     } catch (error) {
@@ -113,9 +146,12 @@ async function getGameById(req, res) {
     }
 }
 
-async function updateGame(req, res) {
+async function updateGameLogo(req, res) {
     const { id } = req.params;
-    let { title, description, status, release_date } = req.body;
+    
+    if (!req.file) {
+        return res.status(400).json({ error: "Game logo is required" });
+    }
 
     try {
         const game = await database.query(
@@ -131,31 +167,16 @@ async function updateGame(req, res) {
             return res.status(403).json({ error: "You are not the developer of this game" });
         }
 
-        if (!title) {
-            title = game.rows[0].title;
-        }
-        if (!description) {
-            description = game.rows[0].description;
-        }
-        if (!status) {
-            status = game.rows[0].status;
-        }
-        if (!release_date) {
-            release_date = game.rows[0].release_date;
-        }
+        const logoPath = path.join("uploads", "games", id, "logo.png").split(path.sep).join("/");
 
-        const result = await database.query(
-            `UPDATE games
-             SET title = $1, description = $2, status = $3, release_date = $4
-             WHERE id = $5
-             RETURNING *
-            `,
-            [title, description, status, release_date, id]
+        await database.query(
+            "UPDATE games SET logo_url = $1 WHERE id = $2",
+            [logoPath, id]
         );
 
-        res.status(200).json(result.rows[0]);
+        res.status(200).json({ message: "Game logo updated successfully" });
     } catch (error) {
-        console.error("Error updating game:", error);
+        console.error("Error updating game logo:", error);
         res.status(500).json({ error: "Internal server error" });
     }
 }
@@ -178,6 +199,16 @@ async function deleteGame(req, res) {
         }
 
         await database.query(
+            "DELETE FROM game_genre WHERE game_id = $1",
+            [id]
+        );
+
+        await database.query(
+            "DELETE FROM game_platform WHERE game_id = $1",
+            [id]
+        );
+
+        await database.query(
             "DELETE FROM games WHERE id = $1",
             [id]
         );
@@ -189,12 +220,22 @@ async function deleteGame(req, res) {
     }
 }
 
-async function getAllCategories(req, res) {
+async function getAllGenres(req, res) {
     try {
-        const result = await database.query("SELECT * FROM categories");
+        const result = await database.query("SELECT * FROM genres");
         res.status(200).json(result.rows);
     } catch (error) {
-        console.error("Error fetching categories:", error);
+        console.error("Error fetching genres:", error);
+        res.status(500).json({ error: "Internal server error" });
+    }
+}
+
+async function getAllPlatforms(req, res) {
+    try {
+        const result = await database.query("SELECT * FROM platforms");
+        res.status(200).json(result.rows);
+    } catch (error) {
+        console.error("Error fetching platforms:", error);
         res.status(500).json({ error: "Internal server error" });
     }
 }
@@ -203,8 +244,9 @@ module.exports = {
     createGame,
     getAllGames,
     getGameById,
-    updateGame,
+    updateGameLogo,
     deleteGame,
 
-    getAllCategories
+    getAllGenres,
+    getAllPlatforms
 };

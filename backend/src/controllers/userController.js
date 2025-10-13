@@ -74,6 +74,56 @@ async function loginUser(req, res) {
     }
 }
 
+async function getMe(req, res) {
+    const userId = req.user.id;
+
+    try {
+        const result = await database.query(
+            "SELECT id, username, email FROM users WHERE id = $1",
+            [userId]
+        );
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: "User not found" });
+        }
+
+        const gamesResult = await database.query(
+            "SELECT * FROM games WHERE developer = $1",
+            [result.rows[0].username]
+        );
+        result.rows[0].games = gamesResult.rows;
+
+        const genresResult = await database.query(
+            `SELECT genres.id, genres.name, game_genre.game_id
+             FROM genres
+             JOIN game_genre ON genres.id = game_genre.genre_id
+             WHERE game_genre.game_id IN (SELECT id FROM games WHERE developer = $1)`,
+            [result.rows[0].username]
+        );
+
+        const platformsResult = await database.query(
+            `SELECT platforms.id, platforms.name, game_platform.game_id
+            FROM game_platform
+            JOIN platforms ON game_platform.platform_id = platforms.id
+            WHERE game_id IN (SELECT id FROM games WHERE developer = $1)`,
+            [result.rows[0].username]
+        );
+
+        gamesResult.rows.forEach(game => {
+            game.genres = genresResult.rows.filter(genre => genre.game_id === game.id);
+            game.platforms = platformsResult.rows.filter(platform => platform.game_id === game.id);
+
+            game.genres.forEach(genre => delete genre.game_id);
+            game.platforms.forEach(platform => delete platform.game_id);
+        });
+
+        res.status(200).json(result.rows[0]);
+        
+    } catch (error) {
+        console.error("Error fetching user data:", error);
+        res.status(500).json({ error: "Internal server error" });
+    }
+}
+
 async function logoutUser(req, res) {
     res.clearCookie("token");
     res.status(200).json({ message: "Logout successful" });
@@ -127,6 +177,7 @@ async function editUser(req, res) {
 module.exports = {
     createUser,
     loginUser,
+    getMe,
     logoutUser,
     editUser
 };
